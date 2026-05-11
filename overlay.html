@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      background: rgba(0, 0, 0, 0.88);
+      overflow: hidden;
+      width: 100vw; height: 100vh;
+      display: flex; align-items: center; justify-content: center;
+      font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+
+    /* ── 顶部文字 ── */
+    #ui {
+      position: fixed; top: 26px; left: 0; right: 0;
+      text-align: center; color: white; pointer-events: none;
+    }
+    #title { font-size: 38px; font-weight: 700; text-shadow: 0 2px 14px #000; }
+    #sub   { font-size: 20px; opacity: 0.72; margin-top: 8px; text-shadow: 0 1px 8px #000; }
+
+    /* ── 底部倒计时 ── */
+    #bottom { position: fixed; bottom: 36px; left: 0; right: 0; text-align: center; }
+    #countdown {
+      font-size: 52px; font-weight: 700; color: #ff9500;
+      font-variant-numeric: tabular-nums; letter-spacing: 3px;
+      text-shadow: 0 2px 12px #000;
+    }
+    #btn {
+      display: none; background: #ff9500; color: #fff;
+      border: none; border-radius: 10px;
+      padding: 14px 32px; font-size: 20px; cursor: pointer;
+    }
+    #btn:hover { background: #e08600; }
+
+    /* ── 猫咪容器 ── */
+    #scene {
+      position: relative;
+      display: flex; align-items: flex-end; justify-content: center;
+      height: 86vh;
+    }
+
+    /* wrapper 是 flex item，负责走进来动画 */
+    #cat-wrap {
+      position: relative;
+      height: 84vh;
+      transform-origin: bottom center;
+    }
+
+    #cat-img, #cat-sleep {
+      height: 84vh;
+      width: auto;
+      max-width: 90vw;
+      object-fit: contain;
+      display: block;
+      filter: drop-shadow(0 20px 80px rgba(0,0,0,0.95));
+      transition: opacity 0.8s ease;
+    }
+
+    /* 睡觉帧叠在完整动画正上方，坐标系完全一致 */
+    #cat-sleep {
+      position: absolute;
+      top: 0; left: 0;
+      opacity: 0;
+    }
+
+    /* ── 走进来动画（纯平移，不晃动）── */
+    @keyframes walkIn {
+      0%   { transform: translateX(110vw); opacity: 0; }
+      8%   { opacity: 1; }
+      100% { transform: translateX(0);     opacity: 1; }
+    }
+
+    /* ── 静止（无动画）── */
+    @keyframes still {
+      0%, 100% { transform: none; }
+    }
+
+    /* ── ZZZ 气泡 ── */
+    .zzz-bubble {
+      position: absolute;
+      color: #90D0EE;
+      font-weight: 700;
+      pointer-events: none;
+      animation: floatZ 3.2s ease-out forwards;
+    }
+
+    @keyframes floatZ {
+      0%   { opacity: 0;    transform: translateY(0)    scale(0.5) rotate(-8deg); }
+      12%  { opacity: 0.95; transform: translateY(-10px) scale(0.8); }
+      70%  { opacity: 0.7;  transform: translateY(-80px) scale(1.1) rotate(5deg); }
+      100% { opacity: 0;    transform: translateY(-130px) scale(1.3) rotate(12deg); }
+    }
+
+    /* ── 无图时提示 ── */
+    #no-image {
+      display: none;
+      position: fixed; inset: 0;
+      align-items: center; justify-content: center;
+      flex-direction: column; gap: 24px;
+      color: white; text-align: center;
+    }
+    #no-image.show { display: flex; }
+    #no-image .hint {
+      font-size: 80px; line-height: 1;
+    }
+    #no-image p { font-size: 22px; opacity: 0.8; line-height: 1.6; }
+    #no-image code {
+      background: rgba(255,255,255,0.12); padding: 6px 14px;
+      border-radius: 6px; font-size: 18px;
+    }
+  </style>
+</head>
+<body>
+
+<div id="ui">
+  <div id="title"></div>
+  <div id="sub"></div>
+</div>
+
+<div id="scene">
+  <div id="cat-wrap">
+    <img id="cat-img" src="cat_nobg.webp" alt="橘猫" />
+    <img id="cat-sleep" src="cat_sleep.webp" alt="橘猫睡觉" />
+  </div>
+  <!-- ZZZ 会动态插入到这里 -->
+</div>
+
+<!-- 无图提示 -->
+<div id="no-image">
+  <div class="hint">🐱</div>
+  <p>需要把橘猫照片放进项目文件夹<br>
+     请将图片另存为：<br><br>
+     <code>~/Desktop/OrangeCat/cat.jpg</code>
+  </p>
+</div>
+
+<div id="bottom">
+  <div id="countdown">05:00</div>
+  <button id="btn" onclick="dismiss()"></button>
+</div>
+
+<script>
+const { ipcRenderer } = require('electron')
+const fs   = require('fs')
+const path = require('path')
+
+const params = new URLSearchParams(window.location.search)
+const lang   = params.get('lang') || 'zh'
+const i18n   = {
+  zh: {
+    title:  '该休息啦！',
+    sub:    '橘猫命令你去喝杯水，站起来走走 🥤',
+    btn:    '好了，回来继续工作 →',
+    noimg:  '需要把橘猫照片放进项目文件夹\n请将图片另存为：\n\n~/Desktop/OrangeCat/cat.gif'
+  },
+  en: {
+    title:  'Time for a Break!',
+    sub:    'The cat commands you to drink water and stretch 🥤',
+    btn:    'Back to Work →',
+    noimg:  'Please place the cat image in the project folder:\n\n~/Desktop/OrangeCat/cat.gif'
+  }
+}[lang]
+
+document.getElementById('title').textContent = i18n.title
+document.getElementById('sub').textContent   = i18n.sub
+document.getElementById('btn').textContent   = i18n.btn
+
+const img      = document.getElementById('cat-img')
+const imgSleep = document.getElementById('cat-sleep')
+const wrap     = document.getElementById('cat-wrap')
+const scene    = document.getElementById('scene')
+const noImg    = document.getElementById('no-image')
+const catPath  = path.join(__dirname, 'cat.gif')
+
+// ── 检查图片是否存在 ─────────────────────────────────────────────────────────
+if (!fs.existsSync(catPath)) {
+  img.style.display = 'none'
+  noImg.classList.add('show')
+}
+
+// ── 动画状态机 ───────────────────────────────────────────────────────────────
+// 流程：走入(3s) → 播放完整动画(15s) → 切换到睡觉循环(永久)
+let state = 'WALK'
+
+// walkIn 加在 wrapper 上，两张图一起移动
+wrap.style.animation = 'walkIn 3.0s cubic-bezier(0.22,0.8,0.36,1) forwards'
+
+wrap.addEventListener('animationend', () => {
+  if (state !== 'WALK') return
+  state = 'PLAYING'
+  wrap.style.animation = 'none'
+
+  // WebP 从页面加载就开始播（共 15.8s），走入动画占了 3s
+  // 所以走入结束后再等 12.8s = 正好 15.8s 播完
+  setTimeout(() => {
+    state = 'SLEEP'
+    img.style.opacity = '0'
+    imgSleep.style.opacity = '1'
+    startZzz()
+  }, 12800)
+})
+
+// ── ZZZ 粒子 ─────────────────────────────────────────────────────────────────
+let zzzTimer = null
+
+function startZzz() {
+  spawnZ()
+  zzzTimer = setInterval(spawnZ, 2000)
+}
+
+function spawnZ() {
+  if (state !== 'SLEEP') return
+
+  const rect = img.getBoundingClientRect()
+  // 猫头大概在图片上方 20% 的位置，偏右（这张照片猫头在中上部）
+  const headX = rect.left + rect.width  * (0.48 + (Math.random() - 0.5) * 0.18)
+  const headY = rect.top  + rect.height * (0.12 + Math.random() * 0.06)
+
+  const el = document.createElement('div')
+  el.className = 'zzz-bubble'
+  el.textContent = ['z', 'z', 'Z', 'Z', 'Zzz'][Math.floor(Math.random() * 5)]
+  el.style.fontSize   = (18 + Math.random() * 22) + 'px'
+  el.style.left       = headX + 'px'
+  el.style.top        = headY + 'px'
+  el.style.position   = 'fixed'
+  document.body.appendChild(el)
+  setTimeout(() => el.remove(), 3400)
+}
+
+// ── 倒计时 ────────────────────────────────────────────────────────────────────
+let   secs   = parseInt(params.get('break')) || 300
+const cdEl   = document.getElementById('countdown')
+const btnEl  = document.getElementById('btn')
+
+const tick = setInterval(() => {
+  secs = Math.max(secs - 1, 0)
+  cdEl.textContent =
+    String(Math.floor(secs / 60)).padStart(2, '0') + ':' +
+    String(secs % 60).padStart(2, '0')
+  if (secs <= 0) {
+    clearInterval(tick)
+    clearInterval(zzzTimer)
+    cdEl.style.display = 'none'
+    btnEl.style.display = 'inline-block'
+  }
+}, 1000)
+
+function dismiss() { ipcRenderer.send('dismiss') }
+</script>
+
+</body>
+</html>

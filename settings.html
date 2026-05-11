@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+      background: #1c1c1e;
+      color: #f2f2f7;
+      padding: 32px 28px 24px;
+      height: 100vh;
+    }
+
+    h2 {
+      font-size: 20px;
+      font-weight: 600;
+      margin-bottom: 28px;
+      color: #f2f2f7;
+    }
+
+    .row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 22px;
+    }
+
+    .label { font-size: 15px; color: #ebebf5cc; }
+
+    .control {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    input[type=range] {
+      width: 180px;
+      accent-color: #ff9500;
+      cursor: pointer;
+    }
+
+    .value {
+      font-size: 17px;
+      font-weight: 600;
+      color: #ff9500;
+      min-width: 28px;
+      text-align: right;
+    }
+
+    .unit { font-size: 14px; color: #8e8e93; }
+
+    hr {
+      border: none;
+      border-top: 1px solid #38383a;
+      margin: 6px 0 22px;
+    }
+
+    .buttons {
+      display: flex;
+      gap: 10px;
+      justify-content: flex-end;
+      margin-top: 28px;
+    }
+
+    button {
+      padding: 9px 22px;
+      border-radius: 8px;
+      border: none;
+      cursor: pointer;
+      font-size: 15px;
+      font-weight: 500;
+      transition: opacity 0.15s;
+    }
+
+    button:hover { opacity: 0.82; }
+
+    .primary   { background: #ff9500; color: #fff; }
+    .secondary { background: #3a3a3c; color: #f2f2f7; }
+  </style>
+</head>
+<body>
+  <h2 id="heading">🐱 橘猫设置</h2>
+
+  <div class="row">
+    <span class="label" id="labelInterval">每隔多久出现一次</span>
+    <div class="control">
+      <input type="range" id="interval" min="5" max="120" step="5" oninput="update()">
+      <span class="value" id="intervalVal">45</span>
+      <span class="unit" id="unitInterval">分钟</span>
+    </div>
+  </div>
+
+  <hr>
+
+  <div class="row">
+    <span class="label" id="labelBreak">每次霸屏多久</span>
+    <div class="control">
+      <input type="range" id="break" min="1" max="30" step="1" oninput="update()">
+      <span class="value" id="breakVal">5</span>
+      <span class="unit" id="unitBreak">分钟</span>
+    </div>
+  </div>
+
+  <div class="buttons">
+    <button class="secondary" id="btnTest" onclick="testCat()">🐱 立刻测试</button>
+    <button class="primary" id="btnSave" onclick="save()">保存</button>
+  </div>
+
+  <script>
+    const { ipcRenderer } = require('electron')
+    const config = ipcRenderer.sendSync('get-config')
+
+    const lang = new URLSearchParams(window.location.search).get('lang') || 'zh'
+    const i18n = {
+      zh: { heading: '🐱 橘猫设置', interval: '每隔多久出现一次', break: '每次霸屏多久', unit: '分钟', test: '🐱 立刻测试', save: '保存' },
+      en: { heading: '🐱 OrangeCat Settings', interval: 'Show every', break: 'Stay on screen for', unit: 'min', test: '🐱 Test Now', save: 'Save' }
+    }[lang]
+
+    document.getElementById('heading').textContent      = i18n.heading
+    document.getElementById('labelInterval').textContent = i18n.interval
+    document.getElementById('labelBreak').textContent   = i18n.break
+    document.getElementById('unitInterval').textContent = i18n.unit
+    document.getElementById('unitBreak').textContent    = i18n.unit
+    document.getElementById('btnTest').textContent      = i18n.test
+    document.getElementById('btnSave').textContent      = i18n.save
+
+    const intervalSlider = document.getElementById('interval')
+    const breakSlider    = document.getElementById('break')
+    const intervalVal    = document.getElementById('intervalVal')
+    const breakVal       = document.getElementById('breakVal')
+
+    intervalSlider.value  = config.intervalMinutes
+    breakSlider.value     = config.breakMinutes
+    intervalVal.textContent = config.intervalMinutes
+    breakVal.textContent    = config.breakMinutes
+
+    function update() {
+      intervalVal.textContent = intervalSlider.value
+      breakVal.textContent    = breakSlider.value
+    }
+
+    function save() {
+      ipcRenderer.send('save-settings', {
+        intervalMinutes: parseInt(intervalSlider.value),
+        breakMinutes:    parseInt(breakSlider.value)
+      })
+      window.close()
+    }
+
+    function testCat() {
+      ipcRenderer.send('summon-cat')
+    }
+  </script>
+</body>
+</html>
